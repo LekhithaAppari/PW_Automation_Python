@@ -1,0 +1,40 @@
+# xpath_utils.py
+"""
+Utility to load and fetch XPath values from a JSON file.
+Mirrors the behavior of the Java XPathUtils class.
+"""
+
+import json
+
+# Stores all XPaths after loading
+_xpath_map = {}
+
+
+def load_xpaths(file_path: str):
+    """
+    Loads a JSON file containing key -> XPath mappings.
+
+    Example JSON:
+    {
+        "loginButton": "//button[@id='login']",
+        "emailField": "//*[@id='email']"
+    }
+    """
+    global _xpath_map
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    if not isinstance(data, dict):
+        raise ValueError("XPath JSON should be an object of key: value pairs")
+
+    _xpath_map.clear()
+    _xpath_map.update(data)
+
+
+def get(key: str):
+    """
+    Fetches the XPath string for a given key.
+    Returns None if the key does not exist.
+    """
+    return _xpath_map.get(key)
