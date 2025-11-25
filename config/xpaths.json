@@ -4,12 +4,14 @@
 	"loginwithgoogle":"//p[text()=' with Google']",
 	"loginwithmicrosoft":"//p[text()=' with Microsoft']",
 	"setupnewclient":"//u[text()='Setup a new client']",
+
 	"firstname":"//input[contains(@name,'firstName')]",
 	"lastname":"//input[contains(@name,'lastName')]",
 	"setupcode":"//input[contains(@name,'code')]",
 	"emailIdInput": "//input[contains(@id,'emailId')]",
 	"continuebtn":"//button[text()='Continue']",
 	"signin":"//p[text()='Signup']",
+
 	"organisationame":"//p[contains(text(), 'Organisation Name')]/following::input[1]",
 	"displayname":"//p[contains(text(), 'Organisation Name')]/following::input[2]",
 	"organisationdropdown":"//p[contains(text(), 'Preferred Display Name')]/following::input[2]",
@@ -25,16 +27,19 @@
 	"julybutton":"//p[contains(text(), 'Performance Year')]/following::div[1]/div[3]",
 	"octoberbutton":"//p[contains(text(), 'Performance Year')]/following::div[1]/div[4]",
 	"nextbutton":"//button[text()='Next']",
+
 	"websiteurl":"//p[contains(text(), 'Organisation Website')]/following::input[1]",
 	"pivotemail":"//p[contains(text(), 'Pivot could be CEO')]/following::input[1]",
 	"confirmpivotemail":"//p[contains(text(), 'Pivot could be CEO')]/following::input[2]",
 	"pivotdepartment":"//p[contains(text(), 'Pivot could be CEO')]/following::input[3]",
 	"pivotdesignation":"//p[contains(text(), 'Pivot could be CEO')]/following::input[4]",
 	"pivotexperience":"//p[contains(text(), 'Pivot could be CEO')]/following::input[5]",
+
 	"aianimation":"//textarea[contains(@class,'Mui-disabled')]",
 	"description":"//p[contains(text(),'Organisation Description')]/following::textarea[1]",
 	"completesetup":"//button[text()='Complete Setup']",
 	"loginbutton":"//button[.//p[text()='Login']]",
+	
 	"proceedbutton":"//button[text()='Proceed']",
 	"quadrantname1":"(//div[contains(@class,'quadrant-details')]//input)[1]",
 	"quadrantname2":"(//div[contains(@class,'quadrant-details')]//input)[2]",
@@ -44,7 +49,11 @@
 	"addapi2":"(//div[contains(@class,'add-api-button-container')]//button)[2]",
 	"addapi3":"(//div[contains(@class,'add-api-button-container')]//button)[3]",
 	"addapi4":"(//div[contains(@class,'add-api-button-container')]//button)[4]",
+	"samequadranterror":"//div//p[text()='Quadrant names should be unique']",
+	"emptyquadranterror":"//div//p[text()='Quadrant names cannot be empty']",
 	"next":"//button[text()='Next']",
+
+
 	"header":"//div[contains(@class,'css-1ka9ns')]",
 	"generate1":"(//div[text()='Regenerate'])[1]",
 	"generate2":"(//div[text()='Regenerate'])[2]",
