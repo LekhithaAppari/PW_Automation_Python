@@ -19,7 +19,6 @@ class ConfigReader:
             possible_paths = [
                 "src/main/resources/config.properties",
                 "config.properties",
-                "resources/config.properties",
                 os.path.join(Path(__file__).parent.parent, "config.properties")
             ]
             

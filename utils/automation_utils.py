@@ -6,6 +6,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException, ElementClickInterceptedException
 from typing import List, Optional
+from utils.config_reader import ConfigReader
 import time
 
 
@@ -18,27 +19,10 @@ class AutomationUtils:
 
 
     def login(self, email: str):
-        self.driver.get("https://pw.lykkeworks.com/signin")
-        
+        self.driver.get(ConfigReader.get_property("url"))
         # Enter email
-        email_input = self.wait.until(
-            EC.visibility_of_element_located((By.ID, "emailId"))
-        )
+        email_input = self.wait.until(EC.visibility_of_element_located((By.ID, "emailId")))
         email_input.send_keys(email)
-        
-        # Click login button
-        login_button = self.wait.until(
-            EC.element_to_be_clickable((By.XPATH, "//button[.//p[text()='Login']]"))
-        )
-        login_button.click()
-        
-        # Generate OTP from current date (ddMMyy format)
-        otp = datetime.now().strftime("%d%m%y")
-        
-        # Enter OTP in individual code boxes
-        for i, digit in enumerate(otp):
-            code_box = self.driver.find_element(By.ID, f"codeBox{i + 1}")
-            code_box.send_keys(digit)
         
         # Wait for session storage to be set
         self._wait_for_storage_keys()
@@ -53,63 +37,45 @@ class AutomationUtils:
         )
     
     def get_session_id(self) -> Optional[str]:
-        """Get sessionId from browser storage"""
         return self.driver.execute_script(
             "return window.localStorage.getItem('sessionId') || "
             "window.sessionStorage.getItem('sessionId');"
         )
     
     def get_tenant_id(self) -> Optional[str]:
-        """Get tenantId from browser storage"""
         return self.driver.execute_script(
             "return window.localStorage.getItem('tenantId') || "
             "window.sessionStorage.getItem('tenantId');"
         )
     
     # --- General Utility Methods ---
-    
-    def wait_and_send_keys(self, by: By, locator: str, text: str):
-        """
-        Wait for element to be visible and send keys
-        
-        Args:
-            by: By locator strategy (By.ID, By.XPATH, etc.)
-            locator: Locator string
-            text: Text to send
-        """
-        element = self.wait.until(EC.visibility_of_element_located((by, locator)))
+    #waits and sends keys to the element without clicking
+    def wait_and_send_keys(self, locator: str, text: str):
+        element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
+        element.click()
         element.send_keys(text)
-    
-    def wait_and_click(self, by: By, locator: str):
-        """
-        Wait for element to be clickable and click
-        
-        Args:
-            by: By locator strategy
-            locator: Locator string
-        """
-        element = self.wait.until(EC.element_to_be_clickable((by, locator)))
+
+    #waits and clicks the element
+    def wait_and_click(self, locator: str):
+        element = self.wait.until(EC.element_to_be_clickable((By.XPATH, locator)))
         element.click()
     
+    #waits for the element to be present and prints the element found or not found
     def wait_for_element_presence(self, by: By, locator: str):
         try:
-            self.wait.until(EC.presence_of_element_located((by, locator)))
+            self.wait.until(EC.presence_of_element_located((By.XPATH, locator)))
             print("Element found: {locator}")
         except TimeoutException:
             print("Element not found within the wait time: {locator}")
     
-    def wait_for_element_visibility(self, by: By, locator: str):
-        """
-        Wait for element to be visible
-        
-        Args:
-            by: By locator strategy
-            locator: Locator string
-        """
-        self.wait.until(EC.visibility_of_element_located((by, locator)))
+    #waits for the element to be visible without printing the element found or not found
+    def wait_for_element_visibility_and_click(self, by: By, locator: str):
+        element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
+        element.click()
     
+
     # --- Scroll Methods ---
-    
+    #scrolls up by the specified pixels
     def scroll_up(self, pixels: int = 500):
         """
         Scroll up by specified pixels
@@ -119,6 +85,7 @@ class AutomationUtils:
         """
         self.driver.execute_script(f"window.scrollBy(0, -{pixels});")
     
+    #scrolls to the top of the page
     def scroll_to_top(self):
         """Scroll to the top of the page"""
         self.driver.execute_script("window.scrollTo(0, 0);")

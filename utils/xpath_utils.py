@@ -5,7 +5,6 @@ from typing import Dict, Optional
 
 
 class XPathUtils:
-    """Utility class for loading and retrieving XPath expressions from JSON file"""
     
     _xpath_map: Dict[str, str] = {}
     _loaded = False
@@ -13,16 +12,7 @@ class XPathUtils:
     
     @classmethod
     def load_xpaths(cls, file_path: str):
-        """
-        Load XPath key-value pairs from JSON file
-        
-        Args:
-            file_path: Path to the JSON file containing XPath mappings
-            
-        Raises:
-            FileNotFoundError: If the file doesn't exist
-            json.JSONDecodeError: If the file is not valid JSON
-        """
+       
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"XPath configuration file not found: {file_path}")
         
@@ -44,8 +34,7 @@ class XPathUtils:
         except json.JSONDecodeError as e:
             raise json.JSONDecodeError(
                 f"Invalid JSON in XPath configuration file: {file_path}",
-                e.doc, e.pos
-            )
+                e.doc, e.pos)
         except Exception as e:
             raise RuntimeError(f"Failed to load XPath configuration: {e}")
     
