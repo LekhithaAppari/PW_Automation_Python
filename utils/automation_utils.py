@@ -4,7 +4,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException, ElementClickInterceptedException
+from selenium.common.exceptions import TimeoutException, NoSuchElementException, ElementClickInterceptedException, NoSuchWindowException
 from typing import List, Optional
 from utils.config_reader import ConfigReader
 import time
@@ -54,6 +54,28 @@ class AutomationUtils:
         element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
         element.click()
         element.send_keys(text)
+    
+    #sends keyboard keys to an element by locator
+    def send_keys_to_element(self, locator: str, keys):
+        element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
+        # Wait for element to be interactable
+        element = self.wait.until(EC.element_to_be_clickable((By.XPATH, locator)))
+        element.send_keys(keys)
+    
+    def send_keys(self, by: By, locator: str, keys):
+        """
+        Sends keyboard keys to an element by locator strategy and locator.
+        Waits for the element to be visible and interactable.
+        
+        Args:
+            by: The locator strategy (By.XPATH, By.ID, etc.)
+            locator: The locator string
+            keys: The keys to send (e.g., Keys.ENTER, Keys.TAB, or text string)
+        """
+        element = self.wait.until(EC.visibility_of_element_located((by, locator)))
+        # Wait for element to be interactable
+        element = self.wait.until(EC.element_to_be_clickable((by, locator)))
+        element.send_keys(keys)
 
     #waits and clicks the element
     def wait_and_click(self, locator: str):
@@ -68,6 +90,26 @@ class AutomationUtils:
         except TimeoutException:
             print("Element not found within the wait time: {locator}")
     
+    #checks if element is present without waiting for full timeout
+    def is_element_present(self, by: By, locator: str, timeout: int = 2) -> bool:
+        """
+        Check if an element is present on the page quickly
+        
+        Args:
+            by: Locator strategy (By.XPATH, By.ID, etc.)
+            locator: The locator string
+            timeout: Maximum time to wait in seconds (default: 2)
+        
+        Returns:
+            True if element is present, False otherwise
+        """
+        try:
+            short_wait = WebDriverWait(self.driver, timeout)
+            short_wait.until(EC.presence_of_element_located((by, locator)))
+            return True
+        except (TimeoutException, NoSuchElementException):
+            return False
+    
     #waits for the element to be visible without printing the element found or not found
     def wait_for_element_visibility_and_click(self, by: By, locator: str):
         element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
@@ -77,12 +119,6 @@ class AutomationUtils:
     # --- Scroll Methods ---
     #scrolls up by the specified pixels
     def scroll_up(self, pixels: int = 500):
-        """
-        Scroll up by specified pixels
-        
-        Args:
-            pixels: Number of pixels to scroll up (positive value)
-        """
         self.driver.execute_script(f"window.scrollBy(0, -{pixels});")
     
     #scrolls to the top of the page
@@ -90,100 +126,90 @@ class AutomationUtils:
         """Scroll to the top of the page"""
         self.driver.execute_script("window.scrollTo(0, 0);")
     
-    def scroll_and_click(self, by: By, locator: str):
-        """
-        Scroll element into view and click
-        Note: Original code had hardcoded XPath for Next button
-        
-        Args:
-            by: By locator strategy
-            locator: Locator string
-        """
-        element = self.driver.find_element(by, locator)
-        self.driver.execute_script(
-            "arguments[0].scrollIntoView(true); arguments[0].click();",
-            element
-        )
+    #scrolls the element into view and clicks 
+    def scroll_and_click(self, locator: str):
+        element = self.driver.find_element(By.XPATH, locator)
+        self.driver.execute_script("arguments[0].scrollIntoView(true); arguments[0].click();", element)
+        element.click()
     
-    def scroll_into_view(self, element):
-        """
-        Scroll element into view
-        
-        Args:
-            element: WebElement to scroll into view
-        """
+    #scrolls the element into view
+    def scroll_into_view(self, by: By, locator: str):
+        element = self.driver.find_element(by, locator)
         self.driver.execute_script("arguments[0].scrollIntoView(true);", element)
     
+    #scrolls to the element (alias for scroll_into_view)
+    def scroll_to_element(self, by: By, locator: str):
+        element = self.wait.until(EC.presence_of_element_located((by, locator)))
+        self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", element)
+    
     # --- Clear and Enter Methods ---
+    #clears the text field and enters the text
     def clear_and_enter_text(self, by: By, locator: str, text: str):
-        element = self.wait.until(EC.visibility_of_element_located((by, locator)))
+        element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
         element.send_keys(Keys.COMMAND + "a")  # or Keys.COMMAND for Mac
-        element.send_keys(Keys.BACKSPACE)
+        element.send_keys(Keys.DELETE)
         element.send_keys(text)
     
+    #clears the text field and enters the text and clicks the button
     def clear_and_enter_button(self, by: By, locator: str, text: str):
-        element = self.wait.until(EC.visibility_of_element_located((by, locator)))
+        element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
+        element.click()
         element.send_keys(Keys.COMMAND + "a")  # or Keys.COMMAND for Mac
-        element.send_keys(Keys.BACKSPACE)
+        element.send_keys(Keys.DELETE)
         element.send_keys(text)
         element.send_keys(Keys.ENTER)
     
+    #waits for the element to become invisible
     def wait_for_invisibility(self, by: By, locator: str, timeout_seconds: int):
-        """
-        Wait for element to become invisible
-        
-        Args:
-            by: By locator strategy
-            locator: Locator string
-            timeout_seconds: Timeout in seconds
-        """
         custom_wait = WebDriverWait(self.driver, timeout_seconds)
-        custom_wait.until(EC.invisibility_of_element_located((by, locator)))
+        custom_wait.until(EC.invisibility_of_element_located((By.XPATH, locator)))
     
     # --- Extra Utilities ---
-    
+    #waits for the element to be clickable and clicks the element
     def safe_click(self, by: By, locator: str):
-        element = self.wait.until(EC.element_to_be_clickable((by, locator)))
         try:
-            element.click()
-        except ElementClickInterceptedException:
-            # If click is intercepted, scroll into view and try JavaScript click
-            self.driver.execute_script("arguments[0].scrollIntoView(true);", element)
-            time.sleep(0.5)  # Brief wait for scroll
+            # Check if window is still open
+            try:
+                _ = self.driver.current_url
+            except Exception as window_error:
+                if "no such window" in str(window_error).lower() or "target window already closed" in str(window_error).lower():
+                    raise Exception(f"Browser window closed. Cannot click element {locator}")
+            
+            element = self.wait.until(EC.presence_of_element_located((By.XPATH, locator)))
+            # Scroll into view - center
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", element)
+            # Wait again until fully clickable
+            element = self.wait.until(EC.element_to_be_clickable((By.XPATH, locator)))
             try:
                 element.click()
             except ElementClickInterceptedException:
-                # Fallback to JavaScript click
+                # Fallback to JS click if something blocks it
                 self.driver.execute_script("arguments[0].click();", element)
-    
+            time.sleep(0.5)
+        except TimeoutException as e:
+            raise TimeoutException(f"Element not found or not clickable: {locator}. Error: {str(e)}")
+        except NoSuchWindowException as e:
+            raise Exception(f"Browser window closed. Cannot click element {locator}")
+        except Exception as e:
+            error_msg = str(e).lower()
+            # Check if it's a window closed error
+            if "no such window" in error_msg or "target window already closed" in error_msg:
+                raise Exception(f"Browser window closed. Cannot click element {locator}")
+            # Re-raise with more context
+            raise Exception(f"Error clicking element {locator}: {str(e)}")
+
+
+
+    #clears the text field and enters the text
     def enter_text(self, by: By, locator: str, text: str):
-        """
-        Clear element and enter text
-        
-        Args:
-            by: By locator strategy
-            locator: Locator string
-            text: Text to enter
-        """
-        element = self.wait.until(EC.visibility_of_element_located((by, locator)))
-        element.clear()
+        element = self.wait.until(EC.visibility_of_element_located((By.XPATH, locator)))
         element.send_keys(text)
 
+    #gets the text of the element
     def get_text(self, by: By, locator: str, timeout: Optional[int] = None) -> Optional[str]:
-        """
-        Retrieve the text content of an element after waiting for it to be present.
-        
-        Args:
-            by: By locator strategy
-            locator: Locator string
-            timeout: Optional timeout in seconds (uses default if not provided)
-            
-        Returns:
-            Text content of element, or None if element not found
-        """
         try:
             wait = self.wait if timeout is None else WebDriverWait(self.driver, timeout)
-            element = wait.until(EC.presence_of_element_located((by, locator)))
+            element = wait.until(EC.presence_of_element_located((By.XPATH, locator)))
             if element is not None:
                 text = element.text
                 return text.strip() if text else ""
@@ -191,51 +217,68 @@ class AutomationUtils:
         except (TimeoutException, NoSuchElementException):
             return None
     
-    def find_element_with_multiple_xpaths(self, xpaths: List[str]):
+    #gets the value from an input field
+    def get_input_value(self, by: By, locator: str, timeout: Optional[int] = None) -> Optional[str]:
         """
-        Try multiple XPaths and return first found element
+        Get the value from an input field (uses get_attribute('value'))
         
         Args:
-            xpaths: List of XPath strings to try
-            
+            by: Locator strategy (By.XPATH, By.ID, etc.)
+            locator: The locator string
+            timeout: Maximum time to wait in seconds (default: None, uses default wait)
+        
         Returns:
-            WebElement if found, None otherwise
+            The input field value as string, or None if not found
         """
+        try:
+            wait = self.wait if timeout is None else WebDriverWait(self.driver, timeout)
+            element = wait.until(EC.presence_of_element_located((by, locator)))
+            if element is not None:
+                # Try getting value attribute first (for inputs)
+                value = element.get_attribute('value')
+                if value:
+                    return value.strip()
+                # If no value attribute, try text content (for divs)
+                text = element.text
+                if text:
+                    return text.strip()
+                # Try textContent attribute
+                text_content = element.get_attribute('textContent')
+                if text_content:
+                    return text_content.strip()
+                return ""
+            return None
+        except (TimeoutException, NoSuchElementException):
+            return None
+
+    #finds the element with the multiple xpaths
+    def find_element_with_multiple_xpaths(self, xpaths: List[str]):
         for xpath in xpaths:
             try:
-                element = self.wait.until(
-                    EC.presence_of_element_located((By.XPATH, xpath))
-                )
+                element = self.wait.until(EC.presence_of_element_located((By.XPATH, xpath)))
                 return element
             except (TimeoutException, NoSuchElementException):
                 continue
         return None
-    
-    def find_elements(self, by: By, locator: str) -> List:
-        """
-        Find multiple elements
-        
-        Args:
-            by: By locator strategy
-            locator: Locator string
-            
-        Returns:
-            List of WebElements
-        """
-        return self.wait.until(EC.presence_of_all_elements_located_by((by, locator)))
-    
-    def wait_for_page_load(self):
-        """Wait for page to fully load"""
-        self.wait.until(
-            lambda d: d.execute_script("return document.readyState") == "complete"
-        )
 
-    #click and clear the text field
-    def click_and_clear_text_field(self, by: By, locator: str):
+    #finds the elements with the locator
+    def find_elements(self, by: By, locator: str) -> List:
+        return self.wait.until(EC.presence_of_all_elements_located_by((By.XPATH, locator)))
+    
+    #waits for the page to load
+    def wait_for_page_load(self):
+        self.wait.until(lambda d: d.execute_script("return document.readyState") == "complete")
+
+    #clicks and clears the text field
+    def click_and_clear_text_field(self, by: By, locator: str, delay: float = 0.0):
         element = self.wait.until(EC.visibility_of_element_located((by, locator)))
-        element.send_keys(Keys.COMMAND + "a")  # or Keys.COMMAND for Mac
+        element.click()
+        element.send_keys(self.get_command_key() + "a")
         element.send_keys(Keys.DELETE)
-# Helper function to determine platform for key modifiers
-def get_command_key():
-    import platform
-    return Keys.COMMAND if platform.system() == "Darwin" else Keys.CONTROL
+        if delay > 0:
+            time.sleep(delay)
+
+    # gets the command key for the platform
+    def get_command_key(self):
+        import platform
+        return Keys.COMMAND if platform.system() == "Darwin" else Keys.CONTROL

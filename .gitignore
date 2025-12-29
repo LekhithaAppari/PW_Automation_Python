@@ -14,3 +14,8 @@ virtualenv/
 .env.development
 .env.test
 .env.production 
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest_cache/
+.pytest_cache/

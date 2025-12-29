@@ -1,0 +1,182 @@
+import sys
+import os
+import time
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+from utils.config_reader import ConfigReader
+from utils.automation_utils import AutomationUtils
+from utils.xpath_utils import XPathUtils
+from utils.excel_reader import ExcelReader
+
+xpath_frappe_config_path = ConfigReader.get_property("frappe_xpath_config_path")
+XPathUtils.load_xpaths(xpath_frappe_config_path)
+
+
+def test_frappe_login():
+    driver = webdriver.Chrome()
+    driver.maximize_window()
+
+    utils = AutomationUtils(driver=driver)
+
+    # Login
+    driver.get(ConfigReader.get_property("frappeurl"))
+
+    utils.safe_click(By.XPATH, XPathUtils.get("email"))
+    utils.wait_and_send_keys(XPathUtils.get("email"),
+                             ConfigReader.get_property("frappe_user_email"))
+
+    utils.safe_click(By.XPATH, XPathUtils.get("password"))
+    utils.wait_and_send_keys(XPathUtils.get("password"),
+                             ConfigReader.get_property("frappe_user_password"))
+
+    utils.safe_click(By.XPATH, XPathUtils.get("loginbutton"))
+    time.sleep(3)
+
+    if utils.is_element_present(By.XPATH, XPathUtils.get("closebutton"), 5):
+        utils.safe_click(By.XPATH, XPathUtils.get("closebutton"))
+
+    # Navigate to user list
+    driver.get("https://gvs-uat.hashiraworks.com/desk/user")
+    time.sleep(3)
+
+    # Read Excel
+    excel_file = ConfigReader.get_property("input_file_frappe")
+    all_rows = ExcelReader.read_rows(excel_file, start_row=2)
+
+    excel_data = [
+        row[0] for row in all_rows
+        if row and row[0] and (
+            (len(row) >= 3 and (not row[1] or not row[2])) or
+            (len(row) == 2 and not row[1])
+        )
+    ]
+
+    print(f"Total emails to process: {len(excel_data)}")
+
+    if utils.is_element_present(By.XPATH, XPathUtils.get("filtercrossmark"), 3):
+        utils.safe_click(By.XPATH, XPathUtils.get("filtercrossmark"))
+
+    # ================= OUTER LOOP (EMAIL LIST) =================
+    for email_index, email in enumerate(excel_data, 1):
+        print(f"\nProcessing {email_index}/{len(excel_data)} : {email}")
+        time.sleep(2)
+
+        # Clear existing filter
+        if utils.is_element_present(By.XPATH, XPathUtils.get("closefiltercrossmark"), 2):
+            utils.safe_click(By.XPATH, XPathUtils.get("closefiltercrossmark"))
+            time.sleep(2)
+
+        user_selected = False
+
+        # ================= INNER LOOP (FILTER + SEARCH) =================
+        for attempt in range(3):
+            print(f"  Filter attempt {attempt + 1}")
+
+            # Open filter
+            if utils.is_element_present(By.XPATH, XPathUtils.get("filterbtn"), 5):
+                utils.safe_click(By.XPATH, XPathUtils.get("filterbtn"))
+                time.sleep(1)
+
+            # Enter email in filter input
+            if utils.is_element_present(By.XPATH, XPathUtils.get("filterinput"), 5):
+                utils.safe_click(By.XPATH, XPathUtils.get("filterinput"))
+                time.sleep(1)
+
+                filter_elem = driver.find_element(By.XPATH, XPathUtils.get("filterinput"))
+                filter_elem.clear()
+                filter_elem.send_keys(email)
+                time.sleep(1)
+                filter_elem.send_keys(Keys.ENTER)
+                time.sleep(4)
+
+            # Check user
+            if utils.is_element_present(By.XPATH, XPathUtils.get("usernameselected"), 5):
+                utils.safe_click(By.XPATH, XPathUtils.get("usernameselected"))
+                time.sleep(2)
+                user_selected = True
+                break
+
+            # Retry cleanup
+            if utils.is_element_present(By.XPATH, XPathUtils.get("closefiltercrossmark"), 2):
+                utils.safe_click(By.XPATH, XPathUtils.get("closefiltercrossmark"))
+                time.sleep(2)
+
+        if not user_selected:
+            print(f"User not found after retries: {email}")
+            continue
+
+        # ================= API KEY FLOW =================
+        if utils.is_element_present(By.XPATH, XPathUtils.get("settings"), 5):
+            utils.safe_click(By.XPATH, XPathUtils.get("settings"))
+            time.sleep(1)
+
+        if utils.is_element_present(By.XPATH, XPathUtils.get("apisettings"), 5):
+            utils.safe_click(By.XPATH, XPathUtils.get("apisettings"))
+            time.sleep(1)
+
+        if utils.is_element_present(By.XPATH, XPathUtils.get("generateapikey"), 5):
+            utils.safe_click(By.XPATH, XPathUtils.get("generateapikey"))
+            time.sleep(3)
+
+        api_key = ""
+        api_secret = ""
+
+        #need to add multiple xpaths for the api key and secret input
+        xpaths = [
+            XPathUtils.get("apikeyinput"),
+            XPathUtils.get("apikeyinput2"),
+            XPathUtils.get("apisecretinput"),
+            XPathUtils.get("apisecretinput2")
+        ]
+        api_key_xpaths = [XPathUtils.get("apikeyinput"), XPathUtils.get("apikeyinput2")]
+        
+        api_secret_xpaths = [XPathUtils.get("apisecretinput"), XPathUtils.get("apisecretinput2")]
+
+        api_key = ""
+        api_secret = ""
+
+        # Find API Key from the first available api_key xpath
+        for xpath in api_key_xpaths:
+            if utils.is_element_present(By.XPATH, xpath, 5):
+                api_key = driver.find_element(By.XPATH, xpath).text.strip()
+                break  # Stop at the first present xpath
+
+        # Find API Secret from the first available api_secret xpath
+        for xpath in api_secret_xpaths:
+            if utils.is_element_present(By.XPATH, xpath, 5):
+                api_secret = driver.find_element(By.XPATH, xpath).text.strip()
+                break  # Stop at the first present xpath
+        print(f"API Key: {api_key}")
+        print(f"API Secret: {api_secret}")
+
+        # ================= EXCEL UPDATE =================
+        if api_key or api_secret:
+            updated = ExcelReader.update_cell_value(
+                excel_file,
+                email,
+                api_key=api_key,
+                api_secret=api_secret
+            )
+
+            if updated:
+                print(f"Excel updated for {email}")
+            else:
+                print(f"Excel update failed for {email}")
+
+        # ================= CLEANUP & NAVIGATION =================
+        if utils.is_element_present(By.XPATH, XPathUtils.get("closebutton"), 5):
+            utils.safe_click(By.XPATH, XPathUtils.get("closebutton"))
+
+        if utils.is_element_present(By.XPATH, XPathUtils.get("userchipnavigation"), 5):
+            utils.safe_click(By.XPATH, XPathUtils.get("userchipnavigation"))
+
+        if utils.is_element_present(By.XPATH, XPathUtils.get("filtercrossmark"), 5):
+            utils.safe_click(By.XPATH, XPathUtils.get("filtercrossmark"))
+
+
+if __name__ == "__main__":
+    test_frappe_login()

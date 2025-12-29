@@ -108,3 +108,19 @@ def get_test_data(excel_file="data/pw.xlsx"):
         email = data["email"]
     """
     return ExcelReader.read_client_data(excel_file)
+
+
+def read_excel_values(excel_file="data/pw.xlsx"):
+    """
+    Alias for get_test_data for backward compatibility
+    
+    Usage:
+        inputs = read_excel_values()
+        email = inputs["email"]
+        url = inputs.get("url", "default_url")
+    """
+    data = ExcelReader.read_client_data(excel_file)
+    # Add url if not present (can be read from config instead)
+    if "url" not in data:
+        data["url"] = ""  # Will be read from config if needed
+    return data

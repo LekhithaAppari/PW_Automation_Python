@@ -1,0 +1,585 @@
+import sys
+import os
+from pathlib import Path
+import time
+
+# Add parent directory to path so utils module can be imported
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.chrome.options import Options
+from webdriver_manager.chrome import ChromeDriverManager
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from datetime import datetime
+
+from utils.config_reader import ConfigReader
+from utils.automation_utils import AutomationUtils
+from utils.xpath_utils import XPathUtils
+from utils.excel_reader import ExcelReader
+
+xpath_frappe_config_path = ConfigReader.get_property("frappe_xpath_config_path")
+XPathUtils.load_xpaths(xpath_frappe_config_path)
+def test_frappe_login():
+    driver = webdriver.Chrome()
+    try:
+        driver.maximize_window()
+    except:
+        pass
+    frappe_user_email = ConfigReader.get_property("frappe_user_email")
+    frappe_user_password = ConfigReader.get_property("frappe_user_password")
+    frappe_option_to_click = ConfigReader.get_property("frappe_option_to_click")
+
+    driver.get(ConfigReader.get_property("frappeurl"))
+    utils = AutomationUtils(driver=driver)
+    utils.safe_click(By.XPATH, XPathUtils.get("email"))
+    utils.wait_and_send_keys(XPathUtils.get("email"), frappe_user_email)
+    utils.safe_click(By.XPATH, XPathUtils.get("password"))
+    utils.wait_and_send_keys(XPathUtils.get("password"), frappe_user_password)
+    utils.safe_click(By.XPATH, XPathUtils.get("loginbutton"))
+    print("Login completed. Browser will stay open.")
+    utils.safe_click(By.XPATH, XPathUtils.get("closebutton"))
+    #copy the url in that page and change the url to the new url
+    current_url = driver.current_url
+    print(f"Current URL: {current_url}")
+    #new url is below url and open that url
+    new_url = "https://gvs-uat.hashiraworks.com/desk/user"
+    print(f"New URL: {new_url}")
+    driver.get(new_url)
+    #utils.safe_click(By.XPATH, XPathUtils.get("searchbutton"))
+    #time.sleep(2)
+    #utils.wait_and_send_keys(XPathUtils.get("searchinput"), frappe_option_to_click)
+    #time.sleep(2)
+    #from key boards actions click enter
+    #utils.safe_click(By.XPATH, XPathUtils.get("firstoptioninlist"))
+    #print("User List is clicked")
+    #now search the user emailid from the excel file
+    #first load the excel file
+    excel_file = ConfigReader.get_property("input_file_frappe")
+    print(f"Reading Excel file: {excel_file}")
+    # Read the excel file and filter emails where 'api key' or 'api secret' are empty
+    # Assuming:
+    # Column 1 (A) = Email, Column 2 (B) = API Key, Column 3 (C) = API Secret
+    all_rows = ExcelReader.read_rows(excel_file, start_row=2)  # returns list of rows (as lists)
+    excel_data = [
+        row[0] for row in all_rows
+        if row[0] and row[0].strip()  # Email must not be empty
+        and (
+            (len(row) >= 3 and (not row[1] or not row[1].strip() or not row[2] or not row[2].strip()))
+            or (len(row) == 2 and (not row[1] or not row[1].strip()))
+            # covers the case where there's only api key, no api secret column
+        )
+    ]
+    print(f"Found {len(excel_data)} email(s) with missing API Key or API Secret in Excel file")
+    print(f"Email(s) with missing API Key or API Secret: {excel_data}")
+    time.sleep(2)
+    utils.safe_click(By.XPATH, XPathUtils.get("filtercrossmark"))
+    time.sleep(3)
+    print("Filter cross mark is clicked")
+    #utils.safe_click(By.XPATH, XPathUtils.get("idsearch"))
+
+    #now search the emaild id one by one from the excel file
+    for email_index, email in enumerate(excel_data, 1):
+        try:
+            print(f"\n{'='*60}")
+            print(f"Processing email {email_index}/{len(excel_data)}: {email}")
+            print(f"{'='*60}")
+            time.sleep(2)
+            
+            # Wait for page to be ready
+            try:
+                utils.wait_for_page_load()
+            except:
+                pass
+            
+            # Check if browser window is still open
+            try:
+                # Try to get current URL to check if window is open
+                _ = utils.driver.current_url
+            except Exception as e:
+                print(f"Error: Browser window closed unexpectedly: {e}")
+                print("Stopping test execution.")
+                break
+            
+            # Clear any existing filters first
+            try:
+                if utils.is_element_present(By.XPATH, XPathUtils.get("closefiltercrossmark"), timeout=2):
+                    try:
+                        utils.safe_click(By.XPATH, XPathUtils.get("closefiltercrossmark"))
+                        time.sleep(2)
+                    except Exception as e:
+                        error_msg = str(e).lower()
+                        if "no such window" in error_msg or "target window already closed" in error_msg:
+                            print(f"Error: Browser window closed: {e}")
+                            print("Stopping test execution.")
+                            break
+                        # Otherwise, just continue - filter might already be cleared
+                        pass
+            except Exception as e:
+                error_msg = str(e).lower()
+                # If window closed, break the loop
+                if "no such window" in error_msg or "target window already closed" in error_msg:
+                    print(f"Error: Browser window closed: {e}")
+                    print("Stopping test execution.")
+                    break
+                # Log other errors but continue
+                print(f"Warning: Error checking filter cross mark: {e}")
+                pass
+            
+            # Open filter
+            try:
+                utils.safe_click(By.XPATH, XPathUtils.get("filterbtn"))
+                time.sleep(1)
+            except Exception as e:
+                error_msg = str(e).lower()
+                if "no such window" in error_msg or "target window already closed" in error_msg:
+                    print(f"Error: Browser window closed: {e}")
+                    print("Stopping test execution.")
+                    break
+                print(f"Warning: Could not click filter button: {e}")
+                # Try refreshing the page
+                try:
+                    utils.driver.refresh()
+                    time.sleep(3)
+                    utils.safe_click(By.XPATH, XPathUtils.get("filterbtn"))
+                    time.sleep(1)
+                except Exception as e2:
+                    error_msg2 = str(e2).lower()
+                    if "no such window" in error_msg2 or "target window already closed" in error_msg2:
+                        print(f"Error: Browser window closed during refresh: {e2}")
+                        print("Stopping test execution.")
+                        break
+                    print(f"Error: Could not open filter after refresh: {e2}, skipping {email}...")
+                    continue
+        
+            # Click filter input and enter email
+            filter_input_clicked = False
+            try:
+                # Wait for filter input to be visible (use is_element_present which accepts timeout)
+                if utils.is_element_present(By.XPATH, XPathUtils.get("filterinput"), timeout=5):
+                    utils.safe_click(By.XPATH, XPathUtils.get("filterinput"))
+                    filter_input_clicked = True
+            except Exception as e:
+                print(f"Warning: Could not click filter input: {e}")
+                # Try alternative: find filter input by different method
+                try:
+                    filter_inputs = utils.driver.find_elements(By.XPATH, "//input[contains(@data-fieldname,'name')]")
+                    if filter_inputs:
+                        # Try to find a visible one
+                        for inp in filter_inputs:
+                            try:
+                                if inp.is_displayed():
+                                    inp.click()
+                                    filter_input_clicked = True
+                                    break
+                            except:
+                                continue
+                        if not filter_input_clicked:
+                            filter_inputs[0].click()
+                            filter_input_clicked = True
+                    else:
+                        raise Exception("Filter input not found")
+                except Exception as e2:
+                    print(f"Error: Could not access filter input for {email}: {e2}, skipping...")
+                    continue
+            
+            if not filter_input_clicked:
+                print(f"Error: Could not click filter input for {email}, skipping...")
+                continue
+        
+            time.sleep(1)
+        
+            # Get filter element once and reuse it for all operations
+            filter_elem = None
+            try:
+                filter_elem = utils.driver.find_element(By.XPATH, XPathUtils.get("filterinput"))
+            except:
+                # Try alternative method to find filter input
+                try:
+                    filter_inputs = utils.driver.find_elements(By.XPATH, "//input[contains(@data-fieldname,'name')]")
+                    if filter_inputs:
+                        for inp in filter_inputs:
+                            try:
+                                if inp.is_displayed():
+                                    filter_elem = inp
+                                    break
+                            except:
+                                continue
+                except:
+                    pass
+        
+            if not filter_elem:
+                print(f"Error: Could not find filter input element for {email}, skipping...")
+                continue
+            
+            # Clear the input first
+            try:
+                filter_elem.send_keys(Keys.COMMAND + "a")
+                time.sleep(0.5)
+                filter_elem.send_keys(Keys.DELETE)
+                time.sleep(0.5)
+            except Exception as e:
+                print(f"Warning: Could not clear filter input: {e}")
+                # Try clearing by selecting all and deleting
+                try:
+                    filter_elem.clear()
+                    time.sleep(0.5)
+                except:
+                    pass
+        
+            # Enter email
+            try:
+                filter_elem.send_keys(email)
+                time.sleep(1)
+            except Exception as e:
+                print(f"Error: Could not enter email in filter input: {e}, skipping...")
+                continue
+        
+            # Press Enter to apply filter
+            try:
+                filter_elem.send_keys(Keys.ENTER)
+                time.sleep(3)  # Wait for filter to apply
+                
+                # Press Enter again if needed (some UIs require double Enter)
+                filter_elem.send_keys(Keys.ENTER)
+                time.sleep(5)  # Wait for results to load
+            except Exception as e:
+                print(f"Warning: Could not press Enter in filter input: {e}")
+                # Try clicking elsewhere and pressing Enter
+                try:
+                    filter_elem.click()
+                    time.sleep(0.5)
+                    filter_elem.send_keys(Keys.ENTER)
+                    time.sleep(3)
+                    filter_elem.send_keys(Keys.ENTER)
+                    time.sleep(5)
+                except:
+                    pass
+        
+            # Check if user is found first (positive check)
+            user_found = False
+            for attempt in range(5):  # Try checking multiple times with longer wait
+                # Check for the user element
+                if utils.is_element_present(By.XPATH, XPathUtils.get("usernameselected"), timeout=2):
+                    user_found = True
+                    print(f"User found on attempt {attempt + 1}")
+                    break
+                
+                # Alternative: Check if email appears in any user list item
+                try:
+                    # Look for the email in the page source or visible text
+                    page_text = utils.driver.page_source
+                    if email.lower() in page_text.lower():
+                        # Email found in page, try to click the first result
+                        if utils.is_element_present(By.XPATH, XPathUtils.get("firstoptioninlist"), timeout=1):
+                            user_found = True
+                            print(f"User found via page text on attempt {attempt + 1}")
+                            break
+                except:
+                    pass
+                
+                time.sleep(1)
+            
+            if not user_found:
+                # Check if "no user found" message is displayed
+                if utils.is_element_present(By.XPATH, XPathUtils.get("noueserfoundstate"), timeout=2):
+                    print(f"No user found for {email}, skipping...")
+                else:
+                    print(f"User element not found for {email} (may be loading), skipping...")
+                
+                # Clear filter and continue to next email
+                if utils.is_element_present(By.XPATH, XPathUtils.get("closefiltercrossmark"), timeout=2):
+                    utils.safe_click(By.XPATH, XPathUtils.get("closefiltercrossmark"))
+                time.sleep(2)
+                continue
+        
+            # User found, proceed with API key generation
+            if user_found:
+                try:
+                    utils.safe_click(By.XPATH, XPathUtils.get("usernameselected"))
+                    time.sleep(2)
+                    print(f"✓ User selected: {email}")
+                except Exception as e:
+                    print(f"⚠ Error clicking user for {email}: {e}")
+                    # Try alternative: click first option in list if available
+                    if utils.is_element_present(By.XPATH, XPathUtils.get("firstoptioninlist"), timeout=2):
+                        utils.safe_click(By.XPATH, XPathUtils.get("firstoptioninlist"))
+                        time.sleep(2)
+                        print(f"✓ User selected via first option: {email}")
+                    else:
+                        print(f"⚠ Could not select user for {email}, skipping...")
+                        if utils.is_element_present(By.XPATH, XPathUtils.get("closefiltercrossmark"), timeout=2):
+                            utils.safe_click(By.XPATH, XPathUtils.get("closefiltercrossmark"))
+                        time.sleep(2)
+                        continue
+            
+            utils.safe_click(By.XPATH, XPathUtils.get("settings"))
+            time.sleep(1)
+            utils.safe_click(By.XPATH, XPathUtils.get("apisettings"))
+            time.sleep(1)
+            utils.safe_click(By.XPATH, XPathUtils.get("generateapikey"))
+            time.sleep(3)  # Wait for modal to appear with API keys
+            
+            # Wait for modal to be visible
+            try:
+                if not utils.is_element_present(By.XPATH, XPathUtils.get("apikeyinput"), timeout=5):
+                    print("Warning: API key input not found, trying alternative methods...")
+            except:
+                print("Warning: API key input not found, trying alternative methods...")
+            
+            # Get API key and API secret - try multiple methods
+            api_key = None
+            api_secret = None
+            
+            # Method 1: Try getting from div elements (Frappe often displays in divs, not inputs)
+            try:
+                api_key_elem = utils.driver.find_element(By.XPATH, XPathUtils.get("apikeyinput"))
+                api_key = api_key_elem.text.strip() if api_key_elem.text else api_key_elem.get_attribute('value') or api_key_elem.get_attribute('textContent')
+            except:
+                pass
+            
+            try:
+                api_secret_elem = utils.driver.find_element(By.XPATH, XPathUtils.get("apisecretinput"))
+                api_secret = api_secret_elem.text.strip() if api_secret_elem.text else api_secret_elem.get_attribute('value') or api_secret_elem.get_attribute('textContent')
+            except:
+                pass
+            
+            # Method 2: Try getting from input fields if divs didn't work
+            if not api_key:
+                try:
+                    # Try input field by label
+                    api_key_elem = utils.driver.find_element(By.XPATH, "//label[contains(text(),'API Key')]/following-sibling::div//input | //label[contains(text(),'API Key')]/parent::div//input")
+                    api_key = api_key_elem.get_attribute('value')
+                except:
+                    # Try any input near API Key label
+                    try:
+                        api_key_elem = utils.driver.find_element(By.XPATH, "//*[contains(text(),'API Key')]/ancestor::div[contains(@class,'frappe-control')]//input")
+                        api_key = api_key_elem.get_attribute('value')
+                    except:
+                        pass
+            
+            if not api_secret:
+                try:
+                    # Try input field by label
+                    api_secret_elem = utils.driver.find_element(By.XPATH, "//label[contains(text(),'API Secret')]/following-sibling::div//input | //label[contains(text(),'API Secret')]/parent::div//input")
+                    api_secret = api_secret_elem.get_attribute('value')
+                except:
+                    # Try any input near API Secret label
+                    try:
+                        api_secret_elem = utils.driver.find_element(By.XPATH, "//*[contains(text(),'API Secret')]/ancestor::div[contains(@class,'frappe-control')]//input")
+                        api_secret = api_secret_elem.get_attribute('value')
+                    except:
+                        pass
+            
+            # Method 3: Try getting from control-value divs (common Frappe pattern)
+            if not api_key or not api_secret:
+                try:
+                    # Find all control-value divs in the modal
+                    control_values = utils.driver.find_elements(By.XPATH, "//div[contains(@class,'control-value')]")
+                    labels = utils.driver.find_elements(By.XPATH, "//label | //span[contains(@class,'control-label')]")
+                    
+                    # Create a map of labels to values
+                    for i, label in enumerate(labels):
+                        label_text = label.text.lower()
+                        if 'api key' in label_text and not api_key:
+                            # Find the corresponding value
+                            try:
+                                parent = label.find_element(By.XPATH, "./ancestor::div[contains(@class,'frappe-control')]")
+                                value_elem = parent.find_element(By.XPATH, ".//div[contains(@class,'control-value')] | .//input")
+                                api_key = value_elem.text.strip() if value_elem.text else value_elem.get_attribute('value')
+                            except:
+                                pass
+                        elif 'api secret' in label_text and not api_secret:
+                            try:
+                                parent = label.find_element(By.XPATH, "./ancestor::div[contains(@class,'frappe-control')]")
+                                value_elem = parent.find_element(By.XPATH, ".//div[contains(@class,'control-value')] | .//input")
+                                api_secret = value_elem.text.strip() if value_elem.text else value_elem.get_attribute('value')
+                            except:
+                                pass
+                except:
+                    pass
+            
+            # Method 4: Try getting from all inputs in modal and match by context
+            if not api_key or not api_secret:
+                try:
+                    inputs = utils.driver.find_elements(By.XPATH, "//div[contains(@class,'modal')]//input[@type='text' or @type='password' or not(@type)]")
+                    for inp in inputs:
+                        val = inp.get_attribute('value')
+                        if val and len(val) > 8:  # API keys are usually longer
+                            try:
+                                # Get parent container
+                                parent = inp.find_element(By.XPATH, "./ancestor::div[contains(@class,'frappe-control')][1]")
+                                parent_text = parent.text.lower()
+                                if 'api key' in parent_text and not api_key:
+                                    api_key = val
+                                elif 'api secret' in parent_text and not api_secret:
+                                    api_secret = val
+                            except:
+                                pass
+                except:
+                    pass
+            
+            print(f"API Key: {api_key}")
+            print(f"API Secret: {api_secret}")
+            
+            # Write to Excel file
+            if api_key or api_secret:
+                excel_file = ConfigReader.get_property("input_file_frappe")
+                success = ExcelReader.update_cell_value(
+                    excel_file, 
+                    email, 
+                    api_key=api_key, 
+                    api_secret=api_secret
+                )
+                if success:
+                    print(f"Successfully updated Excel file with API keys for {email}")
+                else:
+                    print(f"Warning: Could not find email {email} in Excel file to update")
+            else:
+                print(f"Warning: No API key or secret found for {email}")
+            
+            # Close the modal
+            try:
+                utils.safe_click(By.XPATH, XPathUtils.get("crossmark"))
+                time.sleep(1)
+            except Exception as e:
+                print(f"Warning: Could not close modal: {e}")
+                # Try pressing Escape key
+                try:
+                    utils.driver.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+                    time.sleep(1)
+                except:
+                    pass
+            
+            # Navigate back to user list - with window state check
+            navigation_success = False
+            try:
+                # Check if window is still open
+                try:
+                    _ = utils.driver.current_url
+                except:
+                    print("Error: Browser window closed, cannot navigate back")
+                    break
+                
+                # Try navigation
+                utils.safe_click(By.XPATH, XPathUtils.get("userchipnavigation"))
+                time.sleep(2)
+                print("Navigated back to user list")
+                navigation_success = True
+                
+                # Clear filter if it exists
+                try:
+                    if utils.is_element_present(By.XPATH, XPathUtils.get("filtercrossmark"), timeout=2):
+                        utils.safe_click(By.XPATH, XPathUtils.get("filtercrossmark"))
+                        time.sleep(2)
+                        print("Filter cross mark is clicked")
+                except Exception as e:
+                    if "no such window" in str(e).lower():
+                        print("Error: Browser window closed during filter clear")
+                        break
+                
+                # Wait for page to be ready before next iteration
+                try:
+                    utils.wait_for_page_load()
+                except:
+                    pass
+                time.sleep(1)
+            except Exception as e:
+                error_msg = str(e).lower()
+                if "no such window" in error_msg or "target window already closed" in error_msg:
+                    print(f"Error: Browser window closed: {e}")
+                    print("Stopping test execution.")
+                    break
+                
+                print(f"Warning: Could not navigate back using userchipnavigation: {e}")
+                # Try alternative navigation methods
+                try:
+                    # Check window state first
+                    _ = utils.driver.current_url
+                    # Try browser back button
+                    utils.driver.back()
+                    time.sleep(2)
+                    print("Navigated back using browser back button")
+                    navigation_success = True
+                except Exception as e2:
+                    error_msg2 = str(e2).lower()
+                    if "no such window" in error_msg2 or "target window already closed" in error_msg2:
+                        print(f"Error: Browser window closed: {e2}")
+                        print("Stopping test execution.")
+                        break
+                    print(f"Warning: Could not navigate back: {e2}")
+                    # Try clicking on a different navigation element
+                    try:
+                        # Check window state
+                        _ = utils.driver.current_url
+                        # Look for any link that might take us back
+                        back_links = utils.driver.find_elements(By.XPATH, "//a[contains(@class,'title-text') or contains(text(),'User')]")
+                        if back_links:
+                            back_links[0].click()
+                            time.sleep(2)
+                            print("Navigated back using alternative method")
+                            navigation_success = True
+                    except Exception as e3:
+                        error_msg3 = str(e3).lower()
+                        if "no such window" in error_msg3 or "target window already closed" in error_msg3:
+                            print(f"Error: Browser window closed: {e3}")
+                            print("Stopping test execution.")
+                            break
+                        print("Could not navigate back, continuing to next email...")
+            
+            # If navigation failed and window is still open, try to go to user list URL directly
+            if not navigation_success:
+                try:
+                    _ = utils.driver.current_url
+                    # Navigate directly to user list
+                    utils.driver.get("https://gvs-uat.hashiraworks.com/desk/user")
+                    time.sleep(3)
+                    print("Navigated directly to user list URL")
+                except Exception as e:
+                    if "no such window" in str(e).lower():
+                        print("Error: Browser window closed")
+                        break
+            else:
+                print(f"Could not select user for {email}, skipping...")
+                if utils.is_element_present(By.XPATH, XPathUtils.get("closefiltercrossmark")):
+                    utils.safe_click(By.XPATH, XPathUtils.get("closefiltercrossmark"))
+                    time.sleep(2)
+        
+        except Exception as e:
+            # Catch any unhandled exceptions and display the actual error message
+            error_msg = str(e)
+            error_type = type(e).__name__
+            
+            print(f"\n{'='*60}")
+            print(f"ERROR processing email {email_index}/{len(excel_data)}: {email}")
+            print(f"Error Type: {error_type}")
+            print(f"Error Message: {error_msg}")
+            print(f"{'='*60}\n")
+            
+            # Check if browser window closed
+            if "no such window" in error_msg.lower() or "target window already closed" in error_msg.lower():
+                print("Browser window closed. Stopping test execution.")
+                break
+            
+            # Check if it's a timeout or element not found - continue to next email
+            if "timeout" in error_msg.lower() or "no such element" in error_msg.lower():
+                print(f"Skipping {email} due to element not found/timeout error.")
+                continue
+            
+            # For other errors, try to continue but log them
+            print(f"Continuing to next email after error...")
+            continue
+
+    # Keep browser open for manual inspection
+    try:
+        if sys.stdin.isatty():
+            input("Press Enter to close the browser...")
+    except (EOFError, KeyboardInterrupt):
+        pass
+    finally:
+        driver.quit()
+
+if __name__ == "__main__":
+    test_frappe_login()

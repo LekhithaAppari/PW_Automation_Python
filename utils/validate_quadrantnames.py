@@ -28,9 +28,14 @@ def validate_quadrant_name_behavior(testcase):
     testcase.utils.safe_click(By.XPATH, XPathUtils.get("quadrantname1"))
     testcase.utils.click_and_clear_text_field(By.XPATH, XPathUtils.get("quadrantname1"))
     testcase.utils.safe_click(By.XPATH, XPathUtils.get("next"))
-    # Wait for error message to appear
-    testcase.utils.wait_for_element_presence(By.XPATH, XPathUtils.get("emptyquadranterror"))
-    error_on_page = testcase.utils.get_text(By.XPATH, XPathUtils.get("emptyquadranterror"))
+    # Wait for error message to appear with a brief delay
+    sleep(1)
+    try:
+        testcase.utils.wait_for_element_presence(By.XPATH, XPathUtils.get("emptyquadranterror"))
+        error_on_page = testcase.utils.get_text(By.XPATH, XPathUtils.get("emptyquadranterror"))
+    except Exception as e:
+        print(f"Error waiting for empty quadrant error: {e}")
+        error_on_page = None
     print("Error displayed for empty quadrant:", error_on_page)
     if error_on_page == empty_error_msg:
         print(f"[EMPTY] error matched.\n"
@@ -53,9 +58,15 @@ def validate_quadrant_name_behavior(testcase):
     print("Made quadrantname2 same as quadrantname1 to test duplicate rule")
     testcase.utils.safe_click(By.XPATH,XPathUtils.get("next"))
     print("Clicked Next after aading same names for 2 quadrants to test duplicate rule")
-
-    testcase.utils.wait_for_element_presence(By.XPATH, XPathUtils.get("samequadranterror"))
-    error_on_page = testcase.utils.get_text(By.XPATH, XPathUtils.get("samequadranterror"))
+    
+    # Wait for error message to appear with a brief delay
+    sleep(1)
+    try:
+        testcase.utils.wait_for_element_presence(By.XPATH, XPathUtils.get("samequadranterror"))
+        error_on_page = testcase.utils.get_text(By.XPATH, XPathUtils.get("samequadranterror"))
+    except Exception as e:
+        print(f"Error waiting for duplicate quadrant error: {e}")
+        error_on_page = None
     print("Error displayed for duplicate quadrant:", error_on_page)
     if error_on_page == duplicate_error_msg:
         print(f"[DUPLICATE] error matched.\n"
